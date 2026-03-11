@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Pong</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Orbitron', monospace;
+            color: #00ff41;
+            overflow: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            border: 4px solid #00ff41;
+            border-radius: 8px;
+            box-shadow: 
+                0 0 20px #00ff41,
+                inset 0 0 20px rgba(0, 255, 65, 0.1);
+            background: #000;
+        }
+
+        canvas {
+            display: block;
+            background: #000;
+            border-radius: 4px;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .score {
+            position: absolute;
+            top: 30px;
+            font-size: 48px;
+            font-weight: 900;
+            text-shadow: 0 0 10px #00ff41;
+        }
+
+        .score.left {
+            left: 200px;
+        }
+
+        .score.right {
+            right: 200px;
+        }
+
+        .speed-indicator {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 14px;
+            opacity: 0.7;
+            text-shadow: 0 0 5px #00ff41;
+        }
+
+        .center-line {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            width: 4px;
+            height: 100%;
+            background: repeating-linear-gradient(
+                to bottom,
+                transparent 0px,
+                transparent 20px,
+                #00ff41 20px,
+                #00ff41 40px
+            );
+            transform: translateX(-50%);
+            opacity: 0.5;
+        }
+
+        .start-screen, .game-over-screen, .mode-select {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            z-index: 20;
+        }
+
+        .title {
+            font-size: 72px;
+            font-weight: 900;
+            margin-bottom: 30px;
+            text-shadow: 0 0 20px #00ff41;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+
+        @keyframes glow {
+            from { text-shadow: 0 0 20px #00ff41; }
+            to { text-shadow: 0 0 30px #00ff41, 0 0 40px #00ff41; }
+        }
+
+        .subtitle {
+            font-size: 24px;
+            margin-bottom: 40px;
+            opacity: 0.8;
+        }
+
+        .controls, .mode-description {
+            font-size: 16px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .game-button, .mode-button {
+            background: transparent;
+            border: 2px solid #00ff41;
+            color: #00ff41;
+            font-family: 'Orbitron', monospace;
+            font-size: 18px;
+            font-weight: 700;
+            padding: 12px 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            min-width: 150px;
+        }
+
+        .game-button:hover, .mode-button:hover {
+            background: #00ff41;
+            color: #000;
+            box-shadow: 0 0 20px #00ff41;
+        }
+
+        .mode-button.selected {
+            background: #00ff41;
+            color: #000;
+            box-shadow: 0 0 15px #00ff41;
+        }
+
+        .back-button {
+            background: transparent;
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            font-family: 'Orbitron', monospace;
+            font-size: 14px;
+            padding: 8px 16px;
+            cursor: pointer;
+            opacity: 0.7;
+            margin-top: 20px;
+        }
+
+        .back-button:hover {
+            opacity: 1;
+        }
+
+        .winner {
+            font-size: 36px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            text-shadow: 0 0 15px #00ff41;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0, 255, 65, 0.03) 2px,
+                rgba(0, 255, 65, 0.03) 4px
+            );
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .difficulty-info {
+            font-size: 12px;
+            opacity: 0.6;
+            margin-top: 10px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        
+        <div class="scanlines"></div>
+        
+        <div class="ui-overlay">
+            <div class="center-line"></div>
+            <div class="score left" id="leftScore">0</div>
+            <div class="score right" id="rightScore">0</div>
+            <div class="speed-indicator" id="speedIndicator">Speed: 1.0x</div>
+        </div>
+
+        <div class="start-screen" id="startScreen">
+            <div class="title">PONG</div>
+            <div class="subtitle">Classic Retro Edition</div>
+            <div class="button-group">
+                <button class="game-button" onclick="showModeSelect()">SINGLE PLAYER</button>
+                <button class="game-button" onclick="startTwoPlayerGame()">TWO PLAYER</button>
+            </div>
+        </div>
+
+        <div class="mode-select hidden" id="modeSelect">
+            <div class="title" style="font-size: 48px;">SELECT DIFFICULTY</div>
+            <div class="mode-description">Choose your bot opponent</div>
+            
+            <div class="button-group">
+                <div>
+                    <button class="mode-button" data-difficulty="beginner" onclick="selectDifficulty('beginner')">BEGINNER</button>
+                    <div class="difficulty-info">Slow reactions<br>Predictable movement</div>
+                </div>
+                <div>
+                    <button class="mode-button" data-difficulty="intermediate" onclick="selectDifficulty('intermediate')">INTERMEDIATE</button>
+                    <div class="difficulty-info">Good reactions<br>Some strategy</div>
+                </div>
+                <div>
+                    <button class="mode-button" data-difficulty="advanced" onclick="selectDifficulty('advanced')">ADVANCED</button>
+                    <div class="difficulty-info">Quick reactions<br>Smart positioning<br>Challenging opponent</div>
+                </div>
+            </div>
+            
+            <button class="game-button" id="startBotGame" onclick="startBotGame()" style="display: none; margin-top: 30px;">START GAME</button>
+            <button class="back-button" onclick="showMainMenu()">BACK</button>
+        </div>
+
+        <div class="game-over-screen hidden" id="gameOverScreen">
+            <div class="winner" id="winnerText"></div>
+            <div class="controls">
+                Player 1: W / S<br>
+                <span id="player2Controls">Player 2: ↑ / ↓</span><br>
+                First to 5 wins!
+            </div>
+            <button class="game-button" onclick="resetGame()">PLAY AGAIN</button>
+            <button class="back-button" onclick="showMainMenu()">MAIN MENU</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let gameRunning = false;
+        let animationId;
+        let gameMode = 'two-player'; // 'two-player' or 'bot'
+        let botDifficulty = 'intermediate';
+        let selectedDifficulty = null;
+        
+        // Game objects
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            dx: 5,
+            dy: 3,
+            radius: 8,
+            baseSpeed: 5,
+            currentSpeed: 5,
+            speedIncrement: 0.02
+        };
+        
+        const leftPaddle = {
+            x: 20,
+            y: canvas.height / 2 - 50,
+            width: 12,
+            height: 100,
+            speed: 6
+        };
+        
+        const rightPaddle = {
+            x: canvas.width - 32,
+            y: canvas.height / 2 - 50,
+            width: 12,
+            height: 100,
+            speed: 6
+        };
+        
+        let leftScore = 0;
+        let rightScore = 0;
+        const winningScore = 5;
+        
+        // Bot AI variables
+        const botSettings = {
+            beginner: {
+                speed: 3,
+                reactionDelay: 15,
+                accuracy: 0.6,
+                maxError: 40
+            },
+            intermediate: {
+                speed: 4.5,
+                reactionDelay: 8,
+                accuracy: 0.8,
+                maxError: 25
+            },
+            advanced: {
+                speed: 5.5,
+                reactionDelay: 4,
+                accuracy: 0.9,
+                maxError: 15
+            }
+        };
+        
+        let botTarget = canvas.height / 2;
+        let botReactionTimer = 0;
+        
+        // Input handling
+        const keys = {};
+        
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+        
+        function updatePaddles() {
+            // Left paddle (always human player)
+            if (keys['w'] && leftPaddle.y > 0) {
+                leftPaddle.y -= leftPaddle.speed;
+            }
+            if (keys['s'] && leftPaddle.y < canvas.height - leftPaddle.height) {
+                leftPaddle.y += leftPaddle.speed;
+            }
+            
+            if (gameMode === 'two-player') {
+                // Right paddle (human player)
+                if (keys['arrowup'] && rightPaddle.y > 0) {
+                    rightPaddle.y -= rightPaddle.speed;
+                }
+                if (keys['arrowdown'] && rightPaddle.y < canvas.height - rightPaddle.height) {
+                    rightPaddle.y += rightPaddle.speed;
+                }
+            } else {
+                // Bot AI for right paddle
+                updateBot();
+            }
+        }
+        
+        function updateBot() {
+            const settings = botSettings[botDifficulty];
+            botReactionTimer--;
+            
+            // Bot reaction delay
+            if (botReactionTimer <= 0 && ball.dx > 0) {
+                // Add some inaccuracy based on difficulty
+                const error = (Math.random() - 0.5) * settings.maxError;
+                const accuracy = Math.random() < settings.accuracy ? 1 : 0.5;
+                botTarget = (ball.y + error) * accuracy + (canvas.height / 2) * (1 - accuracy);
+                botReactionTimer = settings.reactionDelay;
+            }
+            
+            // Move bot paddle towards target
+            const paddleCenter = rightPaddle.y + rightPaddle.height / 2;
+            const diff = botTarget - paddleCenter;
+            
+            if (Math.abs(diff) > 5) {
+                if (diff > 0 && rightPaddle.y < canvas.height - rightPaddle.height) {
+                    rightPaddle.y += Math.min(settings.speed, diff);
+                } else if (diff < 0 && rightPaddle.y > 0) {
+                    rightPaddle.y += Math.max(-settings.speed, diff);
+                }
+            }
+        }
+        
+        function updateBall() {
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+            
+            // Gradually increase ball speed
+            const currentMagnitude = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
+            ball.currentSpeed += ball.speedIncrement;
+            const speedMultiplier = ball.currentSpeed / currentMagnitude;
+            ball.dx *= speedMultiplier;
+            ball.dy *= speedMultiplier;
+            
+            // Update speed indicator
+            document.getElementById('speedIndicator').textContent = `Speed: ${ball.currentSpeed.toFixed(1)}x`;
+            
+            // Ball collision with top/bottom walls
+            if (ball.y <= ball.radius || ball.y >= canvas.height - ball.radius) {
+                ball.dy = -ball.dy;
+            }
+            
+            // Ball collision with paddles
+            if (ball.x <= leftPaddle.x + leftPaddle.width + ball.radius &&
+                ball.y >= leftPaddle.y &&
+                ball.y <= leftPaddle.y + leftPaddle.height &&
+                ball.dx < 0) {
+                
+                ball.dx = Math.abs(ball.dx);
+                // Add some spin based on where ball hits paddle
+                const hitPos = (ball.y - leftPaddle.y) / leftPaddle.height;
+                ball.dy = (hitPos - 0.5) * 8;
+                ball.x = leftPaddle.x + leftPaddle.width + ball.radius;
+            }
+            
+            if (ball.x >= rightPaddle.x - ball.radius &&
+                ball.y >= rightPaddle.y &&
+                ball.y <= rightPaddle.y + rightPaddle.height &&
+                ball.dx > 0) {
+                
+                ball.dx = -Math.abs(ball.dx);
+                // Add some spin based on where ball hits paddle
+                const hitPos = (ball.y - rightPaddle.y) / rightPaddle.height;
+                ball.dy = (hitPos - 0.5) * 8;
+                ball.x = rightPaddle.x - ball.radius;
+            }
+            
+            // Scoring
+            if (ball.x < 0) {
+                rightScore++;
+                resetBall();
+                updateScore();
+            }
+            
+            if (ball.x > canvas.width) {
+                leftScore++;
+                resetBall();
+                updateScore();
+            }
+            
+            // Check for game over
+            if (leftScore >= winningScore || rightScore >= winningScore) {
+                endGame();
+            }
+        }
+        
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.currentSpeed = ball.baseSpeed;
+            ball.dx = (Math.random() > 0.5 ? 1 : -1) * ball.baseSpeed;
+            ball.dy = (Math.random() - 0.5) * 6;
+            
+            // Reset bot target
+            botTarget = canvas.height / 2;
+            botReactionTimer = 0;
+        }
+        
+        function updateScore() {
+            document.getElementById('leftScore').textContent = leftScore;
+            document.getElementById('rightScore').textContent = rightScore;
+        }
+        
+        function draw() {
+            // Clear canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Set drawing style
+            ctx.fillStyle = '#00ff41';
+            ctx.shadowColor = '#00ff41';
+            ctx.shadowBlur = 5;
+            
+            // Draw paddles
+            ctx.fillRect(leftPaddle.x, leftPaddle.y, leftPaddle.width, leftPaddle.height);
+            ctx.fillRect(rightPaddle.x, rightPaddle.y, rightPaddle.width, rightPaddle.height);
+            
+            // Draw ball
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Reset shadow
+            ctx.shadowBlur = 0;
+        }
+        
+        function gameLoop() {
+            if (!gameRunning) return;
+            
+            updatePaddles();
+            updateBall();
+            draw();
+            
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        function showMainMenu() {
+            document.getElementById('startScreen').classList.remove('hidden');
+            document.getElementById('modeSelect').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            gameRunning = false;
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+        }
+        
+        function showModeSelect() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('modeSelect').classList.remove('hidden');
+            selectedDifficulty = null;
+            document.getElementById('startBotGame').style.display = 'none';
+            document.querySelectorAll('.mode-button').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+        }
+        
+        function selectDifficulty(difficulty) {
+            selectedDifficulty = difficulty;
+            botDifficulty = difficulty;
+            
+            document.querySelectorAll('.mode-button').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            document.querySelector(`[data-difficulty="${difficulty}"]`).classList.add('selected');
+            document.getElementById('startBotGame').style.display = 'block';
+        }
+        
+        function startTwoPlayerGame() {
+            gameMode = 'two-player';
+            document.getElementById('player2Controls').style.display = 'inline';
+            startGame();
+        }
+        
+        function startBotGame() {
+            if (!selectedDifficulty) return;
+            gameMode = 'bot';
+            document.getElementById('player2Controls').style.display = 'none';
+            startGame();
+        }
+        
+        function startGame() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('modeSelect').classList.add('hidden');
+            gameRunning = true;
+            resetBall();
+            gameLoop();
+        }
+        
+        function endGame() {
+            gameRunning = false;
+            cancelAnimationFrame(animationId);
+            
+            let winner;
+            if (gameMode === 'bot') {
+                winner = leftScore >= winningScore ? 'You Win!' : 'Bot Wins!';
+            } else {
+                winner = leftScore >= winningScore ? 'Player 1 Wins!' : 'Player 2 Wins!';
+            }
+            
+            document.getElementById('winnerText').textContent = winner;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+        
+        function resetGame() {
+            leftScore = 0;
+            rightScore = 0;
+            updateScore();
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            
+            if (gameMode === 'bot') {
+                showModeSelect();
+            } else {
+                startGame();
+            }
+        }
+        
+        // Initialize the display
+        draw();
+        updateScore();
+    </script>
+</body>
+</html>
